@@ -40,7 +40,7 @@ Documents and past answers live in **separate Chroma collections**, so an old AI
 
 ## Tech stack
 
-Python 3.10, LangChain 1.x, Google Gemini (chat and embeddings), Chroma, SQLite, Pydantic, Streamlit.
+Python 3.12, LangChain 1.x, Google Gemini (chat and embeddings), Chroma, SQLite, Pydantic, Streamlit.
 
 ## Evaluation
 
@@ -52,7 +52,7 @@ All tests use one 19-page paper (the original RAG paper). Treat the numbers as d
 |---|---|---|---|---|
 | Page match | Vector only | 92% | 100% | 0.958 |
 | Chunk match (harder) | Vector only | 75% | 100% | 0.875 |
-| Chunk match (harder) | Hybrid (BM25 + vector) | [your number] | [your number] | [your number] |
+| Chunk match (harder) | Hybrid (BM25 + vector) | 75% | 100% | 0.875 |
 
 Hybrid search gave no measured gain on this document, so it is not used. A reranker was not built, because the top 4 chunks passed to the LLM already contained the right passage for every hard-set question.
 
@@ -63,7 +63,7 @@ Hybrid search gave no measured gain on this document, so it is not used. A reran
 | Correct tool routing | 6 / 6 |
 | Claims supported | 12 / 13 (92%) |
 | Claims partial / unsupported | 1 / 0 |
-| Average time per question | about 12 s |
+| Average time per question | about 12–20 s (varies with free-tier API limits) |
 
 The one partial claim was a real error: the agent attributed a general statement about language models to RAG specifically, and the verifier caught it.
 
@@ -74,7 +74,7 @@ The one partial claim was a real error: the agent attributed a general statement
 ## Run it locally
 
 ```bash
-git clone https://github.com/[your-username]/citewise.git
+git clone https://github.com/nikitaranshur98-stack/citewise.git
 cd citewise
 python -m venv venv
 venv\Scripts\activate        # Mac/Linux: source venv/bin/activate
