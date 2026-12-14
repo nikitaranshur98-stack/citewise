@@ -1,6 +1,7 @@
 import json
 from pathlib import Path
-
+import sqlite3
+import sys
 import streamlit as st
 
 from src.agent import build_agent, condense_question, format_history, run_research
@@ -16,6 +17,10 @@ from src.verify import ClaimCheck, verify_briefing
 st.set_page_config(page_title="CiteWise", page_icon="📚", layout="wide")
 st.title("📚 CiteWise")
 st.caption("A research assistant that cites its sources and checks its own claims.")
+
+if sqlite3.sqlite_version_info < (3, 35, 0):
+    __import__("pysqlite3")
+    sys.modules["sqlite3"] = sys.modules.pop("pysqlite3")
 
 if not DEMO_MODE:
     init_db()
