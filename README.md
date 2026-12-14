@@ -1,5 +1,8 @@
 # CiteWise: Agentic RAG Research Assistant
 
+[![Live Demo](https://img.shields.io/badge/Live_Demo-Streamlit_App-FF4B4B?style=for-the-badge&logo=streamlit&logoColor=white)](https://nikita-citewise.streamlit.app/)
+[![Portfolio](https://img.shields.io/badge/Portfolio-Nikita_Ranshur-38BDF8?style=for-the-badge)](https://nikitaranshur98-stack.github.io/)
+
 An AI research assistant that answers questions from **your own PDFs and live sources**, attaches a citation to every claim, and **verifies each claim against its source**. It remembers your conversations and lets you search your past research.
 
 ![Document question](docs/screenshot-document.png)
