@@ -9,7 +9,8 @@ load_dotenv()
 try:
     import streamlit as st
 
-    for _key in ("GOOGLE_API_KEY", "MODEL_NAME", "EMBEDDING_MODEL", "DEMO_MODE", "MAX_QUESTIONS_PER_SESSION"):
+    for _key in ("GOOGLE_API_KEY", "MODEL_NAME", "EMBEDDING_MODEL", "DEMO_MODE",
+                 "MAX_QUESTIONS_PER_SESSION", "MAX_QUESTIONS_PER_DAY"):
         if _key in st.secrets and _key not in os.environ:
             os.environ[_key] = str(st.secrets[_key])
 except Exception:
@@ -21,5 +22,9 @@ TEMPERATURE = 0
 
 RELEVANCE_MAX_DISTANCE = 0.7
 
-DEMO_MODE = os.getenv("DEMO_MODE", "0") == "1"
+# Restricted mode unless DEMO_MODE is exactly "0", so a missing setting on a public
+# server cannot switch on uploads and shared chat history.
+DEMO_MODE = os.getenv("DEMO_MODE", "1").strip() != "0"
 MAX_QUESTIONS_PER_SESSION = int(os.getenv("MAX_QUESTIONS_PER_SESSION", "5"))
+MAX_QUESTIONS_PER_DAY = int(os.getenv("MAX_QUESTIONS_PER_DAY", "50"))
+MAX_QUESTION_CHARS = 1000

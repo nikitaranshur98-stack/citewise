@@ -12,3 +12,4 @@ chat_history.db
 .vscode/
 
 .venv/
+usage.db

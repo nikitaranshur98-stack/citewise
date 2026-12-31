@@ -1,26 +1,39 @@
 import json
-from pathlib import Path
+import logging
+import re
 import sqlite3
 import sys
+import tempfile
+from pathlib import Path
+
+# Chroma needs a recent SQLite. This swap must happen before anything imports Chroma.
+if sqlite3.sqlite_version_info < (3, 35, 0):
+    __import__("pysqlite3")
+    sys.modules["sqlite3"] = sys.modules.pop("pysqlite3")
+
 import streamlit as st
 
 from src.agent import build_agent, condense_question, format_history, run_research
-from src.config import DEMO_MODE, MAX_QUESTIONS_PER_SESSION
+from src.config import (
+    DEMO_MODE,
+    MAX_QUESTION_CHARS,
+    MAX_QUESTIONS_PER_DAY,
+    MAX_QUESTIONS_PER_SESSION,
+)
 from src.demo import ensure_demo_index
 from src.history import add_message, create_chat, delete_chat, get_messages, init_db, list_chats
 from src.ingest import ingest_pdf
+from src.limits import try_consume_question
 from src.memory import delete_chat_vectors, index_answer, search_history
 from src.retriever import add_chunks
 from src.schema import Briefing
 from src.verify import ClaimCheck, verify_briefing
 
+logger = logging.getLogger(__name__)
+
 st.set_page_config(page_title="CiteWise", page_icon="📚", layout="wide")
 st.title("📚 CiteWise")
 st.caption("A research assistant that cites its sources and checks its own claims.")
-
-if sqlite3.sqlite_version_info < (3, 35, 0):
-    __import__("pysqlite3")
-    sys.modules["sqlite3"] = sys.modules.pop("pysqlite3")
 
 if not DEMO_MODE:
     init_db()
@@ -40,8 +53,9 @@ if DEMO_MODE:
     try:
         with st.spinner("Preparing the demo knowledge base (first start only)..."):
             prepare_demo()
-    except Exception as e:
-        st.error(f"Could not prepare the demo knowledge base: {e}")
+    except Exception:
+        logger.exception("Demo index failed")
+        st.error("Could not prepare the demo knowledge base. Please try again later.")
         st.stop()
 
 
@@ -49,31 +63,37 @@ if DEMO_MODE:
 VERDICT_ICON = {"supported": "✅", "partial": "⚠️", "unsupported": "❌"}
 
 
+def plain(text):
+    """Show model text as text, so it cannot add links, images or HTML."""
+    return re.sub(r"([\\`*_{}\[\]()<>#!|$~:])", r"\\\1", str(text))
+
+
 def render(briefing, checks, tools_used):
-    st.caption(f"Question answered: {briefing.question}")
+    st.caption(f"Question answered: {plain(briefing.question)}")
     verdicts = {c.claim_number: c for c in checks}
 
     st.subheader("Summary")
-    st.write(briefing.summary)
+    st.write(plain(briefing.summary))
 
     st.subheader("Claims")
     for i, claim in enumerate(briefing.claims, start=1):
         check = verdicts.get(i)
         icon = VERDICT_ICON.get(check.verdict, "❔") if check else "❔"
-        st.markdown(f"**{icon} {claim.statement}**")
+        st.markdown(f"**{icon} {plain(claim.statement)}**")
         if check:
             st.caption(
-                f"Verification: {check.verdict}. {check.reason} "
+                f"Verification: {check.verdict}. {plain(check.reason)} "
                 f"(the model's own confidence: {claim.confidence})"
             )
         for source in claim.sources:
             if source.source_type == "document":
-                st.write(f"📄 {source.location}")
-            else:
-                st.write(f"🔗 [{source.title}]({source.location})")
+                st.write(f"📄 {plain(source.location)}")
+            elif re.fullmatch(r"https?://\S+", source.location):
+                url = source.location.replace("(", "%28").replace(")", "%29")
+                st.write(f"🔗 [{plain(source.title)}](<{url}>)")
 
     st.subheader("Limitations")
-    st.write(briefing.limitations)
+    st.write(plain(briefing.limitations))
     st.caption("Tools used: " + (", ".join(tools_used) if tools_used else "none"))
 
 
@@ -184,20 +204,23 @@ else:
             st.rerun()
 
     st.sidebar.divider()
-    Path("data").mkdir(exist_ok=True)
 
     st.sidebar.header("Your documents")
     uploaded = st.sidebar.file_uploader("Upload a PDF", type="pdf")
 
     if uploaded and st.sidebar.button("Add to knowledge base"):
-        path = Path("data") / uploaded.name
-        path.write_bytes(uploaded.getbuffer())
+        # The uploaded name is only a label. It is never used as a path.
+        label = " ".join(Path(uploaded.name.replace("\\", "/")).name.split())
         try:
             with st.spinner("Reading and indexing your document..."):
-                count = add_chunks(ingest_pdf(path))
-            st.sidebar.success(f"Added {count} chunks from {uploaded.name}")
-        except Exception as e:
-            st.sidebar.error(f"Could not index the file: {e}")
+                with tempfile.TemporaryDirectory() as folder:
+                    path = Path(folder) / "upload.pdf"
+                    path.write_bytes(uploaded.getbuffer())
+                    count = add_chunks(ingest_pdf(path, source_name=label))
+            st.sidebar.success(f"Added {count} chunks from {plain(label)}")
+        except Exception:
+            logger.exception("Indexing failed")
+            st.sidebar.error("Could not index the file. Check that it is a valid, text-based PDF.")
 
 # ---------- Main: the conversation ----------
 messages = load_messages()
@@ -218,10 +241,15 @@ if limit_reached:
         "Run the project locally (see the GitHub repository) to ask more."
     )
 
-question = st.chat_input("Ask a research question", disabled=limit_reached)
+question = st.chat_input(
+    "Ask a research question", max_chars=MAX_QUESTION_CHARS, disabled=limit_reached
+)
 
 if question:
     if DEMO_MODE:
+        if not try_consume_question(MAX_QUESTIONS_PER_DAY):
+            st.warning("The demo has reached its daily limit. Please try again tomorrow.")
+            st.stop()
         st.session_state["questions_asked"] = st.session_state.get("questions_asked", 0) + 1
 
     with st.chat_message("user"):
@@ -235,10 +263,9 @@ if question:
                 briefing, evidence, tools_used = run_research(get_agent(), standalone)
             with st.spinner("Verifying each claim against its sources..."):
                 checks = verify_briefing(briefing, evidence)
-    except Exception as e:
-        st.error(f"Something went wrong: {e}")
+    except Exception:
+        logger.exception("Question failed")
+        st.error("Something went wrong. Please try again in a minute.")
     else:
         save_exchange(question, briefing, checks, tools_used)
         st.rerun()
-        
-        

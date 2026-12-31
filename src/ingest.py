@@ -6,10 +6,10 @@ from langchain_text_splitters import RecursiveCharacterTextSplitter
 CHUNK_SIZE = 1000
 CHUNK_OVERLAP = 150
 
-def load_pdf(path):
+def load_pdf(path, source_name=None):
     pages = PyPDFLoader(str(path)).load()
     for page in pages:
-        page.metadata["source"] = Path(path).name
+        page.metadata["source"] = source_name or Path(path).name
         page.metadata["page"] = page.metadata.get("page", 0) + 1
     return pages
 
@@ -21,6 +21,6 @@ def split_documents(pages):
     )
     return splitter.split_documents(pages)
 
-def ingest_pdf(path):
-    pages = load_pdf(path)
+def ingest_pdf(path, source_name=None):
+    pages = load_pdf(path, source_name)
     return split_documents(pages)

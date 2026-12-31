@@ -5,7 +5,7 @@
 
 An AI research assistant that answers questions from **your own PDFs and live sources**, attaches a citation to every claim, and **verifies each claim against its source**. It remembers your conversations and lets you search your past research.
 
-![Document question](docs/screenshot-document.png)
+![Document question](docs/Screenshot%20-%20document.png)
 
 ## Features
 

@@ -1,8 +1,14 @@
 import requests
 import arxiv
-#import wikipedia
 from ddgs import DDGS
 from langchain_core.tools import tool
+
+
+def one_line(text):
+    """Outside text must not be able to fake our own 'URL:' lines."""
+    return " ".join(str(text).split())
+
+
 @tool
 def web_search(query: str) -> str:
     """Search the live web for current events, recent developments, or general
@@ -17,7 +23,7 @@ def web_search(query: str) -> str:
 
     blocks = []
     for r in results:
-        blocks.append(f"Title: {r['title']}\nURL: {r['href']}\nSnippet: {r['body']}")
+        blocks.append(f"Title: {one_line(r['title'])}\nURL: {one_line(r['href'])}\nSnippet: {one_line(r['body'])}")
     return "\n\n".join(blocks)
 
 @tool
@@ -48,8 +54,8 @@ def arxiv_search(query: str) -> str:
     blocks = []
     for p in papers:
         blocks.append(
-            f"Title: {p.title}\nURL: {p.entry_id}\n"
-            f"Published: {p.published.date()}\nAbstract: {p.summary[:600]}"
+            f"Title: {one_line(p.title)}\nURL: {p.entry_id}\n"
+            f"Published: {p.published.date()}\nAbstract: {one_line(p.summary)[:600]}"
         )
     return "\n\n".join(blocks)
 
@@ -88,10 +94,10 @@ def wikipedia_search(query: str) -> str:
         )
         page.raise_for_status()
         data = next(iter(page.json()["query"]["pages"].values()))
-        return f"Title: {data['title']}\nURL: {data['fullurl']}\nSummary: {data['extract'][:800]}"
+        return f"Title: {data['title']}\nURL: {data['fullurl']}\nSummary: {one_line(data['extract'])[:800]}"
     except Exception as e:
         return f"Wikipedia search failed: {e}"
-    
+
 
 from src.config import RELEVANCE_MAX_DISTANCE
 from src.retriever import search as vector_search
